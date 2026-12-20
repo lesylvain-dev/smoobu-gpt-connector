@@ -82,3 +82,18 @@ Le code ne provisionne pas un compte WorkOS ni des variables Vercel. Tant que ce
 - Les tests couvrent la validation cryptographique et les refus d’accès. Le flux réel nécessite le compte WorkOS et la configuration ci-dessus.
 
 Documentation utilisée : https://workos.com/docs/authkit/mcp
+
+## Modification de tarif à la nuit
+
+`updateNightlyRate` (MCP uniquement) s'affiche seulement pour le propriétaire authentifié
+par OAuth lorsque `SMOOBU_ENABLE_RATE_WRITES=true` est configuré. Laisser désactivé
+dans les environnements de test utilisant le compte réel. Aucun nouvel accès
+n'est accordé aux clients historiques à clé.
+
+Ne pas activer sans validation humaine du côté client : afficher le logement,
+la date et les deux prix, puis recueillir l'accord explicite pour cette modification
+précise, jamais en tâche automatique. L'outil vérifie que la nuit est disponible
+et que son tarif correspond au prix approuvé avant d'écrire. Il ne modifie ni
+durée minimale ni disponibilité et relit le tarif après l'écriture. En cas de
+résultat incertain, relire et ne pas réessayer automatiquement. La diffusion vers
+les canaux repose sur la configuration de synchronisation Smoobu.

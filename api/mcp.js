@@ -11,6 +11,7 @@ import messages from './messages.js';
 import rates from './rates.js';
 import sendMessage from './send-message.js';
 import { assertConnectorAuth, sendError } from './_lib/smoobu.js';
+import { updateNightlyRate } from './_lib/update-nightly-rate.js';
 import { verifyOAuthToken, oauthChallenge } from './_lib/oauth.js';
 
 const handlers = {
@@ -18,7 +19,7 @@ const handlers = {
   getRevenueSummary: revenue, getStats: stats, getReservationMessages: messages, getRates: rates,
 };
 
-export function createServer(headers) {
+export function createServer(headers, { allowRateWrites = false } = {}) {
   const server = new McpServer({ name: 'smoobu-gpt-connector', version: '1.2.0' });
   let spec;
   openapi({ method: 'GET' }, { status() { return this; }, json(value) { spec = value; } });
@@ -62,6 +63,27 @@ export function createServer(headers) {
     });
     return { content: [{ type: 'text', text: JSON.stringify(data) }], ...(status >= 400 ? { isError: true } : {}) };
   });
+  if (allowRateWrites) {
+    server.registerTool('updateNightlyRate', {
+      description: 'Change the Smoobu base price for one available future night. Before calling, show the user the property, exact local date, current and new EUR prices and possible synchronization to enabled channels; call only after the owner explicitly approves that exact change in the current workflow. Never call from an automation. Never retry a write with an unknown outcome. This does not change availability or minimum stay.',
+      inputSchema: z.object({
+        apartmentId: z.number().int().positive(),
+        date: z.string().describe('One local night, YYYY-MM-DD (Europe/Paris)'),
+        expectedCurrentPrice: z.number().positive().describe('Exact Smoobu EUR price shown in the approval'),
+        newPrice: z.number().positive().describe('Exact new EUR price approved by the owner'),
+      }).strict(),
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
+    }, async (args) => {
+      try {
+        const result = await updateNightlyRate(args);
+        return { content: [{ type: 'text', text: JSON.stringify(result) }] };
+      } catch (error) {
+        const safeMessage = [400, 409, 502].includes(error.status)
+          ? error.message : 'Smoobu rate unavailable. No verified change.';
+        return { content: [{ type: 'text', text: JSON.stringify({ error: safeMessage }) }], isError: true };
+      }
+    });
+  }
   return server;
 }
 
@@ -93,7 +115,9 @@ export default async function handler(req, res) {
       res.setHeader('Allow', 'POST');
       return res.status(405).end();
     }
-    const server = createServer(headers);
+    // Expose writes only to the verified OAuth owner, never to legacy connector-key clients.
+    const allowRateWrites = configured && process.env.SMOOBU_ENABLE_RATE_WRITES === 'true';
+    const server = createServer(headers, { allowRateWrites });
     const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
     res.on('close', () => { void transport.close(); void server.close(); });
     await server.connect(transport);
