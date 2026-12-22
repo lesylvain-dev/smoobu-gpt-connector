@@ -12,6 +12,7 @@ import rates from './rates.js';
 import sendMessage from './send-message.js';
 import { assertConnectorAuth, sendError } from './_lib/smoobu.js';
 import { updateNightlyRate } from './_lib/update-nightly-rate.js';
+import { listMessageThreads } from './_lib/list-message-threads.js';
 import { verifyOAuthToken, oauthChallenge } from './_lib/oauth.js';
 
 const handlers = {
@@ -46,6 +47,23 @@ export function createServer(headers, { allowRateWrites = false } = {}) {
       return { content: [{ type: 'text', text: JSON.stringify(data) }], ...(status >= 400 ? { isError: true } : {}) };
     });
   }
+  server.registerTool('listMessageThreads', {
+    description: 'Read a page of Smoobu inbox conversation metadata directly without Gmail. Includes only selected apartment IDs, reservation IDs, latest message IDs and timestamps. Latest message direction is unknown; use getReservationMessages to verify new guest messages. Paginate when needed. This tool is not an event trigger.',
+    inputSchema: z.object({
+      apartmentIds: z.array(z.number().int().positive()).min(1).max(50).describe('Apartment IDs to include'),
+      pageNumber: z.number().int().positive().optional().describe('Page number; default 1'),
+      pageSize: z.number().int().min(1).max(100).optional().describe('Page size; default 25'),
+    }).strict(),
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+  }, async (args) => {
+    try {
+      const result = await listMessageThreads(args);
+      return { content: [{ type: 'text', text: JSON.stringify(result) }] };
+    } catch (error) {
+      const safeMessage = error.status === 400 ? 'Invalid inbox parameters' : 'Smoobu inbox unavailable or unexpected response. No result verified.';
+      return { content: [{ type: 'text', text: JSON.stringify({ error: safeMessage }) }], isError: true };
+    }
+  });
   server.registerTool('sendReservationMessage', {
     description: 'Send a message to the guest for a Smoobu reservation. Only call this after the user has explicitly approved the exact message to send.',
     inputSchema: z.object({

@@ -97,3 +97,7 @@ et que son tarif correspond au prix approuvé avant d'écrire. Il ne modifie ni
 durée minimale ni disponibilité et relit le tarif après l'écriture. En cas de
 résultat incertain, relire et ne pas réessayer automatiquement. La diffusion vers
 les canaux repose sur la configuration de synchronisation Smoobu.
+
+## Lecture directe de la boîte de réception
+
+`listMessageThreads` (MCP) consulte `/api/threads` par pages pour les logements explicitement sélectionnés. Il ne renvoie que les identifiants de logement, réservation, dernier message et son horodatage fournisseur ; les noms, contenus, HTML et codes sont exclus. L'outil ne présume pas le sens du dernier message : relire la conversation avec `getReservationMessages` pour vérifier tout entrant, dédupliquer par identifiant de message et confirmer qu'il n'a pas déjà été traité. En cas de page imprévue ou d'erreur, ne pas conclure qu'il n'existe aucun nouveau message. Cet outil est en lecture seule et ne constitue pas un déclencheur d'événement ChatGPT. Source : https://docs.smoobu.com/#get-message-threads.
